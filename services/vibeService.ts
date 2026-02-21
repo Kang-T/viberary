@@ -31,7 +31,8 @@ export const vibeService = {
             tags: item.tags || [],
             viewCount: item.view_count || 0,
             appType: item.app_type as AppType || 'CODE',
-            externalUrl: item.external_url
+            externalUrl: item.external_url,
+            userId: item.user_id
         }));
     },
 
@@ -52,7 +53,8 @@ export const vibeService = {
                     tags: vibe.tags,
                     view_count: 0,
                     app_type: vibe.appType,
-                    external_url: vibe.externalUrl
+                    external_url: vibe.externalUrl,
+                    user_id: vibe.userId
                 }
             ])
             .select()
@@ -78,7 +80,8 @@ export const vibeService = {
             tags: data.tags || [],
             viewCount: data.view_count || 0,
             appType: data.app_type as AppType,
-            externalUrl: data.external_url
+            externalUrl: data.external_url,
+            userId: data.user_id
         };
     },
 
@@ -91,5 +94,61 @@ export const vibeService = {
         if (error) {
             console.error('Error updating view count:', error);
         }
+    },
+
+    async submitReport(snippetId: string, reason: string, details: string, userId?: string): Promise<boolean> {
+        const { error } = await supabase
+            .from('reports')
+            .insert([
+                {
+                    snippet_id: snippetId,
+                    reason: reason,
+                    details: details,
+                    reporter_id: userId || null
+                }
+            ]);
+
+        if (error) {
+            console.error('Error submitting report:', error);
+            return false;
+        }
+        return true;
+    },
+
+    async signInWithGoogle() {
+        const { data, error } = await supabase.auth.signInWithOAuth({
+            provider: 'google',
+            options: {
+                redirectTo: window.location.origin
+            }
+        });
+        if (error) {
+            console.error('Error signing in with Google:', error);
+            throw error;
+        }
+        return data;
+    },
+
+    async signOut() {
+        const { error } = await supabase.auth.signOut();
+        if (error) {
+            console.error('Error signing out:', error);
+            throw error;
+        }
+    },
+
+    async getSession() {
+        const { data: { session }, error } = await supabase.auth.getSession();
+        if (error) {
+            console.error('Error getting session:', error);
+            return null;
+        }
+        return session;
+    },
+
+    onAuthStateChange(callback: (session: any) => void) {
+        return supabase.auth.onAuthStateChange((_event, session) => {
+            callback(session);
+        });
     }
 };

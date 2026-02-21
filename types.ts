@@ -9,6 +9,15 @@ export enum SchoolLevel {
 
 export type AppType = 'CODE' | 'URL' | 'GITHUB';
 
+export interface Comment {
+  id: string;
+  userId: string;
+  userName: string;
+  userAvatar?: string;
+  text: string;
+  createdAt: number;
+}
+
 export interface HtmlSnippet {
   id: string;
   appType: AppType; // 앱 타입 (코드, URL, 깃허브)
@@ -25,6 +34,9 @@ export interface HtmlSnippet {
   createdAt: number;
   tags: string[];
   viewCount: number;
+  userId?: string;     // 작성자의 Supabase 인증(Auth) ID
+  likes?: string[];      // 좋아요 누른 유저 ID 목록 (Mock)
+  comments?: Comment[];  // 댓글 목록 (Mock)
 }
 
 export interface GeminiAnalysis {

@@ -119,11 +119,29 @@ const App: React.FC = () => {
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
   const [selectedSnippet, setSelectedSnippet] = useState<HtmlSnippet | null>(null);
   const [uploadInitialData, setUploadInitialData] = useState<Partial<HtmlSnippet> | null>(null);
+  const [user, setUser] = useState<any>(null);
+  const [currentView, setCurrentView] = useState<'home' | 'mypage'>('home');
 
   const libraryRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     loadVibes();
+
+    // Initialize Auth Session
+    vibeService.getSession().then((session) => {
+      setUser(session?.user || null);
+    });
+
+    const { data: { subscription } } = vibeService.onAuthStateChange((session) => {
+      setUser(session?.user || null);
+      if (!session?.user) {
+        setCurrentView('home');
+      }
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
   }, []);
 
   const loadVibes = async () => {
@@ -136,7 +154,16 @@ const App: React.FC = () => {
   };
 
   const handleUpload = async (newSnippet: HtmlSnippet) => {
-    const savedVibe = await vibeService.createVibe(newSnippet);
+    if (!user) {
+      alert("로그인이 필요합니다. 오른쪽 위 Google 로그인 버튼을 눌러주세요.");
+      return;
+    }
+
+    const savedVibe = await vibeService.createVibe({
+      ...newSnippet,
+      userId: user.id
+    });
+
     if (savedVibe) {
       setSnippets(prev => [savedVibe, ...prev]);
     }
@@ -221,111 +248,216 @@ const App: React.FC = () => {
     });
   }, [snippets, levelFilter, gradeFilter, searchQuery, sortOrder]);
 
+  const handleDelete = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (window.confirm('정말 이 바이브를 삭제하시겠습니까?')) {
+      // API call to delete logic goes here when backend is ready
+      setSnippets(prev => prev.filter(s => s.id !== id));
+      alert('삭제되었습니다.');
+    }
+  };
+
+  const handleEdit = (snippet: HtmlSnippet, e: React.MouseEvent) => {
+    e.stopPropagation();
+    handleOpenUpload(snippet);
+  };
+
+  const mySnippets = useMemo(() => {
+    if (!user) return [];
+    return snippets.filter(s => s.userId === user.id);
+  }, [snippets, user]);
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
-      <Header onRequestClick={() => setIsRequestModalOpen(true)} />
+      <Header
+        onRequestClick={() => setIsRequestModalOpen(true)}
+        user={user}
+        onLogin={() => vibeService.signInWithGoogle()}
+        onLogout={() => {
+          vibeService.signOut();
+          setCurrentView('home');
+        }}
+        onMyPageClick={() => {
+          setCurrentView(prev => prev === 'home' ? 'mypage' : 'home');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+      />
 
       <main className="flex-grow">
         <Hero
-          onUploadClick={() => handleOpenUpload(null)}
+          onUploadClick={() => {
+            if (!user) {
+              alert("로그인이 필요합니다. 오른쪽 위 Google 로그인 버튼을 눌러주세요.");
+              return;
+            }
+            handleOpenUpload(null);
+          }}
           onExploreClick={handleExploreClick}
         />
 
         <section className="container mx-auto px-4 -mt-10 relative z-10 pb-20">
-          <div ref={libraryRef} className="bg-white/90 backdrop-blur-2xl p-8 rounded-[2.5rem] shadow-[0_30px_60px_rgba(0,0,0,0.06)] border border-white mb-12">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-end">
-              <div className="lg:col-span-4">
-                <label className="block text-[10px] font-black text-slate-400 mb-2 uppercase tracking-widest ml-1">Vibe Search</label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    placeholder="제목, 교과, 키워드 검색..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-12 pr-5 py-4 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-red-500 outline-none transition-all font-semibold"
-                  />
-                  <svg className="w-5 h-5 absolute left-4 top-4.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                  </svg>
+          {currentView === 'home' ? (
+            <>
+              <div ref={libraryRef} className="bg-white/90 backdrop-blur-2xl p-8 rounded-[2.5rem] shadow-[0_30px_60px_rgba(0,0,0,0.06)] border border-white mb-12">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-end">
+                  <div className="lg:col-span-4">
+                    <label className="block text-[10px] font-black text-slate-400 mb-2 uppercase tracking-widest ml-1">Vibe Search</label>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        placeholder="제목, 교과, 키워드 검색..."
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="w-full pl-12 pr-5 py-4 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-red-500 outline-none transition-all font-semibold"
+                      />
+                      <svg className="w-5 h-5 absolute left-4 top-4.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                      </svg>
+                    </div>
+                  </div>
+                  <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                      <label className="block text-[10px] font-black text-slate-400 mb-2 uppercase tracking-widest ml-1">Level</label>
+                      <select
+                        value={levelFilter}
+                        onChange={(e) => {
+                          setLevelFilter(e.target.value as SchoolLevel);
+                          setGradeFilter('전체 학년');
+                        }}
+                        className="w-full px-4 py-4 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-red-500 outline-none font-bold text-sm appearance-none cursor-pointer"
+                      >
+                        {Object.values(SchoolLevel).map(level => (
+                          <option key={level} value={level}>{level}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-black text-slate-400 mb-2 uppercase tracking-widest ml-1">Grade</label>
+                      <select
+                        value={gradeFilter}
+                        onChange={(e) => setGradeFilter(e.target.value)}
+                        className="w-full px-4 py-4 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-red-500 outline-none font-bold text-sm appearance-none cursor-pointer"
+                      >
+                        {availableGrades.map(grade => (
+                          <option key={grade} value={grade}>{grade}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-black text-slate-400 mb-2 uppercase tracking-widest ml-1">Sort</label>
+                      <select
+                        value={sortOrder}
+                        onChange={(e) => setSortOrder(e.target.value as any)}
+                        className="w-full px-4 py-4 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-red-500 outline-none font-bold text-sm appearance-none cursor-pointer"
+                      >
+                        <option value="relevance">관련성순</option>
+                        <option value="latest">최신순</option>
+                        <option value="popular">인기순</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="lg:col-span-2 py-4 flex flex-col items-center justify-center border-l border-slate-100 bg-red-50/30 rounded-2xl">
+                    <span className="text-[10px] font-black text-red-400 uppercase tracking-widest mb-1">Total Vibes</span>
+                    <span className="text-3xl font-black text-vibe-gradient">{processedSnippets.length}</span>
+                  </div>
                 </div>
               </div>
-              <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-[10px] font-black text-slate-400 mb-2 uppercase tracking-widest ml-1">Level</label>
-                  <select
-                    value={levelFilter}
-                    onChange={(e) => {
-                      setLevelFilter(e.target.value as SchoolLevel);
+
+              {processedSnippets.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
+                  {processedSnippets.map((snippet) => (
+                    <SnippetCard
+                      key={snippet.id}
+                      snippet={snippet}
+                      onPreview={handleOpenPreview}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-32 bg-white rounded-[3rem] border-4 border-dashed border-slate-100">
+                  <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-6">
+                    <svg className="w-10 h-10 text-slate-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.051.53c-.353.332-.472.825-.345 1.28l.41 1.456a2 2 0 001.928 1.456H16.89a2 2 0 001.933-1.46l.411-1.464c.126-.452.007-.944-.345-1.275zM12 7V3m0 0l-3 3m3-3l3 3" />
+                    </svg>
+                  </div>
+                  <h3 className="text-2xl font-black text-slate-800 mb-2 tracking-tight">바이브를 찾을 수 없습니다</h3>
+                  <p className="text-slate-400 font-medium max-w-sm mx-auto">검색 조건에 맞는 결과가 없습니다. 필터를 초기화하거나 다른 검색어를 입력해 보세요.</p>
+                  <button
+                    onClick={() => {
+                      setSearchQuery('');
+                      setLevelFilter(SchoolLevel.ALL);
                       setGradeFilter('전체 학년');
                     }}
-                    className="w-full px-4 py-4 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-red-500 outline-none font-bold text-sm appearance-none cursor-pointer"
+                    className="mt-8 px-6 py-3 bg-slate-900 text-white font-bold rounded-xl hover:bg-slate-800 transition-all"
                   >
-                    {Object.values(SchoolLevel).map(level => (
-                      <option key={level} value={level}>{level}</option>
-                    ))}
-                  </select>
+                    필터 초기화
+                  </button>
                 </div>
-                <div>
-                  <label className="block text-[10px] font-black text-slate-400 mb-2 uppercase tracking-widest ml-1">Grade</label>
-                  <select
-                    value={gradeFilter}
-                    onChange={(e) => setGradeFilter(e.target.value)}
-                    className="w-full px-4 py-4 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-red-500 outline-none font-bold text-sm appearance-none cursor-pointer"
-                  >
-                    {availableGrades.map(grade => (
-                      <option key={grade} value={grade}>{grade}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[10px] font-black text-slate-400 mb-2 uppercase tracking-widest ml-1">Sort</label>
-                  <select
-                    value={sortOrder}
-                    onChange={(e) => setSortOrder(e.target.value as any)}
-                    className="w-full px-4 py-4 rounded-2xl border-2 border-slate-50 bg-slate-50 focus:bg-white focus:border-red-500 outline-none font-bold text-sm appearance-none cursor-pointer"
-                  >
-                    <option value="relevance">관련성순</option>
-                    <option value="latest">최신순</option>
-                    <option value="popular">인기순</option>
-                  </select>
-                </div>
-              </div>
-              <div className="lg:col-span-2 py-4 flex flex-col items-center justify-center border-l border-slate-100 bg-red-50/30 rounded-2xl">
-                <span className="text-[10px] font-black text-red-400 uppercase tracking-widest mb-1">Total Vibes</span>
-                <span className="text-3xl font-black text-vibe-gradient">{processedSnippets.length}</span>
-              </div>
-            </div>
-          </div>
-
-          {processedSnippets.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
-              {processedSnippets.map((snippet) => (
-                <SnippetCard
-                  key={snippet.id}
-                  snippet={snippet}
-                  onPreview={handleOpenPreview}
-                />
-              ))}
-            </div>
+              </>
           ) : (
-            <div className="text-center py-32 bg-white rounded-[3rem] border-4 border-dashed border-slate-100">
-              <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-6">
-                <svg className="w-10 h-10 text-slate-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.051.53c-.353.332-.472.825-.345 1.28l.41 1.456a2 2 0 001.928 1.456H16.89a2 2 0 001.933-1.46l.411-1.464c.126-.452.007-.944-.345-1.275zM12 7V3m0 0l-3 3m3-3l3 3" />
-                </svg>
+            // MyPage UI
+            <div className="bg-white rounded-[3rem] shadow-xl border border-slate-100 overflow-hidden flex flex-col min-h-[600px]">
+              <div className="bg-slate-900 px-10 py-12 flex items-center justify-between">
+                <div>
+                  <h2 className="text-3xl font-black text-white mb-2">내 바이브 관리</h2>
+                  <p className="text-slate-400 font-medium text-sm">내가 업로드한 바이브들을 한눈에 확인하고 관리하세요.</p>
+                </div>
+                <button
+                  onClick={() => setCurrentView('home')}
+                  className="px-5 py-2.5 bg-slate-800 text-white rounded-xl text-sm font-bold hover:bg-slate-700 transition-all flex items-center gap-2"
+                >
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
+                  홈으로 돌아가기
+                </button>
               </div>
-              <h3 className="text-2xl font-black text-slate-800 mb-2 tracking-tight">바이브를 찾을 수 없습니다</h3>
-              <p className="text-slate-400 font-medium max-w-sm mx-auto">검색 조건에 맞는 결과가 없습니다. 필터를 초기화하거나 다른 검색어를 입력해 보세요.</p>
-              <button
-                onClick={() => {
-                  setSearchQuery('');
-                  setLevelFilter(SchoolLevel.ALL);
-                  setGradeFilter('전체 학년');
-                }}
-                className="mt-8 px-6 py-3 bg-slate-900 text-white font-bold rounded-xl hover:bg-slate-800 transition-all"
-              >
-                필터 초기화
-              </button>
+
+              <div className="flex-1 p-10 bg-slate-50/50">
+                {mySnippets.length > 0 ? (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                    {mySnippets.map((snippet) => (
+                      <div key={snippet.id} className="relative group">
+                        <SnippetCard
+                          snippet={snippet}
+                          onPreview={handleOpenPreview}
+                        />
+                        {/* Admin Action Overlay on Card Hover */}
+                        <div className="absolute top-4 right-4 flex gap-2 opacity-0 group-hover:opacity-100 transition-all duration-300 z-10 translate-y-[-10px] group-hover:translate-y-0">
+                          <button
+                            onClick={(e) => handleEdit(snippet, e)}
+                            className="w-10 h-10 bg-white/90 backdrop-blur rounded-full flex items-center justify-center text-slate-600 hover:text-blue-500 hover:bg-white shadow-lg border border-slate-100 transition-all"
+                            title="수정하기"
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                          </button>
+                          <button
+                            onClick={(e) => handleDelete(snippet.id, e)}
+                            className="w-10 h-10 bg-white/90 backdrop-blur rounded-full flex items-center justify-center text-slate-600 hover:text-red-500 hover:bg-white shadow-lg border border-slate-100 transition-all"
+                            title="삭제하기"
+                          >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-20">
+                    <div className="w-20 h-20 bg-slate-100 rounded-full flex items-center justify-center mx-auto mb-6">
+                      <svg className="w-10 h-10 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 002-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
+                      </svg>
+                    </div>
+                    <h3 className="text-xl font-black text-slate-700 mb-2">업로드한 바이브가 없습니다.</h3>
+                    <p className="text-slate-500 text-sm mb-8">당신의 첫 번째 창의적인 아이디어를 세상과 공유해보세요!</p>
+                    <button
+                      onClick={() => handleOpenUpload(null)}
+                      className="px-8 py-4 bg-vibe-gradient text-white rounded-2xl text-lg font-black shadow-lg shadow-red-200 hover:scale-105 active:scale-95 transition-all"
+                    >
+                      바이브 업로드하기 🚀
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </section>
