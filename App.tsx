@@ -393,7 +393,8 @@ const App: React.FC = () => {
                     필터 초기화
                   </button>
                 </div>
-              </>
+              )}
+            </>
           ) : (
             // MyPage UI
             <div className="bg-white rounded-[3rem] shadow-xl border border-slate-100 overflow-hidden flex flex-col min-h-[600px]">

@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { HtmlSnippet, Comment } from '../types';
 import { sanitizeAndInject } from '../services/securityService';
+import { ReportModal } from './ReportModal';
 
 interface PreviewModalProps {
   snippet: HtmlSnippet | null;
@@ -12,7 +13,6 @@ interface PreviewModalProps {
 export const PreviewModal: React.FC<PreviewModalProps> = ({ snippet, onClose, onRemix }) => {
   const [viewMode, setViewMode] = useState<'preview' | 'code'>('preview');
   const [copied, setCopied] = useState(false);
-  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
   // Interaction States (Mocking actual backend data handling here)
